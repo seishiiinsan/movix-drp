@@ -6,7 +6,10 @@ function isMovix(url) {
   try { const h = new URL(url).hostname; return h === "movix.ninja" || h.endsWith(".movix.ninja"); } catch (e) { return false; }
 }
 api.runtime.onMessage.addListener((msg, sender) => {
-  if (!msg || msg.type !== "state" || !sender.tab || !isMovix(sender.tab.url)) return;
+  if (!msg || msg.type !== "state" || !sender.tab) return;
+  const st0 = msg.state || {};
+  const okTop = sender.frameId === 0 ? isMovix(sender.url || st0.url) : (isMovix(sender.tab.url) || isMovix("https://" + (st0.topHost || "x")));
+  if (!okTop) return;
   const t = (tabs[sender.tab.id] = tabs[sender.tab.id] || { page: null, video: null });
   if (sender.frameId === 0) t.page = msg.state;
   if (msg.state.hasVideo) t.video = { ...msg.state, at: Date.now() };

@@ -61,6 +61,7 @@ def safari_tab_title(cfg):
     return "__CLOSED__"
 
 # ---- Safari extension feed (works with the Dock web app) --------------------
+VERSION = "1.4"
 LAST = {}
 CFG = {}
 EXT = {"state": None, "at": 0.0}
@@ -91,7 +92,11 @@ GOOD = {"title": None}
 
 def extension_title(cfg=None):
     st = EXT["state"]
-    if not st or time.time() - EXT["at"] > 20:
+    alive = bool(st) and time.time() - EXT["at"] <= 20
+    if alive != LAST.get("ext_alive"):
+        LAST["ext_alive"] = alive
+        log("extension Safari : " + ("données reçues" if alive else "plus de données (>20 s)"))
+    if not alive:
         return None
     cfg = cfg or CFG
     gen = re.compile(cfg["generic_title_regex"], re.I)
@@ -250,6 +255,7 @@ def main():
         return
     if not cfg["client_id"]:
         sys.exit(f"client_id manquant dans {CONFIG_PATH}")
+    log(f"movix-drp {VERSION} démarré (source={cfg['source']}, port={cfg['extension_port']})")
     if cfg["source"] in ("auto", "extension"):
         start_extension_server(cfg["extension_port"])
     dc, last, started = Discord(cfg["client_id"]), None, None

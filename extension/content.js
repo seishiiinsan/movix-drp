@@ -23,7 +23,13 @@ function titles() {
 function snapshot() {
   const v = [...document.querySelectorAll("video")].find(x => x.readyState > 0) || null;
   const ms = navigator.mediaSession && navigator.mediaSession.metadata;
+  let topHost = null;
+  try {
+    const o = (location.ancestorOrigins && location.ancestorOrigins.length) ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : document.referrer;
+    topHost = o ? new URL(o).hostname : null;
+  } catch (e) {}
   return {
+    topHost,
     hasVideo: !!v,
     title: document.title,
     titles: titles(),
