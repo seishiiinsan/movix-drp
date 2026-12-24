@@ -15,6 +15,7 @@ DEFAULTS = {
     "title_strip": [r"\s*[-|–—•·]\s*Movix.*$", r"^Movix\s*[-|–—•·]\s*"],
     "idle_titles": ["", "Movix", "Accueil", "Home"],
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
+    "name_override": True,                # titre dans l'en-tête « Regarde … » (champ name)
     "large_image": "",                    # fallback asset key uploaded in the Discord app (optional)
     "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
     "extension_port": 47321,
@@ -27,6 +28,9 @@ def load_config():
         with open(CONFIG_PATH) as f:
             cfg.update(json.load(f))
     return cfg
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
 
 # ---- window title -----------------------------------------------------------
 def safari_tab_title(cfg):
@@ -54,6 +58,7 @@ def safari_tab_title(cfg):
     return "__CLOSED__"
 
 # ---- Safari extension feed (works with the Dock web app) --------------------
+LAST = {}
 EXT = {"state": None, "at": 0.0}
 
 def start_extension_server(port):
@@ -176,7 +181,10 @@ class Discord:
         self._send(1, {"cmd": "SET_ACTIVITY",
                        "args": {"pid": os.getpid(), "activity": activity},
                        "nonce": str(uuid.uuid4())})
-        self._recv()
+        resp = self._recv()
+        if resp.get("evt") == "ERROR" or "error" in str(resp.get("data", ""))[:200].lower():
+            log("Discord a refusé :", json.dumps(resp, ensure_ascii=False)[:500])
+        return resp
 
     def close(self):
         if self.sock:
@@ -224,16 +232,28 @@ def main():
                             ts["end"] = ts["start"] + st["duration"]
                     else:
                         ts, state = None, ((state + " · ") if state else "") + "⏸ en pause"
-                img = (st or {}).get("image") if (st and str(st.get("image", "")).startswith("https://")) else None
+                raw_img = (st or {}).get("image")
+                img = raw_img if (raw_img and raw_img.startswith("https://") and len(raw_img) <= 256) else None
+                if raw_img != LAST.get("img"):
+                    LAST["img"] = raw_img
+                    log("image reçue de l'extension :", raw_img, "->", "utilisée" if img else "ignorée (absente, non-https ou >256 car.)")
                 assets = {"large_text": parsed[0][:128]}
                 if img or cfg["large_image"]:
                     assets["large_image"] = img or cfg["large_image"]
-                act = {"type": 3, "details": parsed[0], "assets": assets,
-                       "status_display_type": 2}   # titre dans le statut court (liste de membres)
-                if state:
-                    act["state"] = state
+                if cfg["name_override"]:
+                    act = {"type": 3, "name": parsed[0], "assets": assets, "status_display_type": 0}
+                    if state:
+                        act["details"] = state
+                else:
+                    act = {"type": 3, "details": parsed[0], "assets": assets, "status_display_type": 2}
+                    if state:
+                        act["state"] = state
                 if ts:
                     act["timestamps"] = ts
+                key = json.dumps({k: v for k, v in act.items() if k != "timestamps"}, sort_keys=True)
+                if key != LAST.get("act"):
+                    LAST["act"] = key
+                    log("envoyé à Discord :", json.dumps(act, ensure_ascii=False))
                 dc.set(act)
         except (ConnectionError, BrokenPipeError, OSError):
             dc.close()
