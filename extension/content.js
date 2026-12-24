@@ -18,7 +18,11 @@ function titles() {
   const ms = navigator.mediaSession && navigator.mediaSession.metadata;
   const h1 = document.querySelector("h1");
   const og = document.querySelector('meta[property="og:title"]');
-  return [ms && ms.title, h1 && h1.textContent.trim(), og && og.content, document.title].filter(Boolean).map(t => t.slice(0, 200));
+  const alts = [...document.querySelectorAll("img[alt]")]
+    .map(i => ({ alt: i.alt.trim(), area: (i.naturalWidth || 0) * (i.naturalHeight || 0), src: i.currentSrc || i.src || "" }))
+    .filter(i => i.alt.length > 1 && i.alt.length < 120 && /tmdb|\/t\/p\/|poster/i.test(i.src))
+    .sort((a, b) => b.area - a.area).slice(0, 2).map(i => i.alt);
+  return [ms && ms.title, h1 && h1.textContent.trim(), og && og.content, ...alts, document.title].filter(Boolean).map(t => t.slice(0, 200));
 }
 function snapshot() {
   const v = [...document.querySelectorAll("video")].find(x => x.readyState > 0) || null;

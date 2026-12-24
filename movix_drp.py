@@ -4,7 +4,7 @@
 Reads the window title of the Movix Safari web app (via System Events)
 and mirrors it to Discord over the local IPC socket.
 """
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 import json, os, re, socket, struct, subprocess, sys, time, uuid, glob
 
 CONFIG_PATH = os.path.expanduser("~/.config/movix-drp/config.json")
@@ -90,6 +90,23 @@ def start_extension_server(port):
 
 GOOD = {"title": None}
 
+SLUG_SKIP = {"watch", "tv", "movie", "movies", "film", "films", "serie", "series", "season", "saison", "episode",
+             "player", "stream", "streaming", "details", "detail", "title", "media", "show", "shows", "fr"}
+
+def url_slug_title(url):
+    try:
+        segs = [x for x in urlparse(url or "").path.split("/") if x]
+    except Exception:
+        return None
+    for seg in reversed(segs):
+        seg = unquote(seg)
+        if seg.isdigit() or seg.lower() in SLUG_SKIP or len(seg) < 3 or re.fullmatch(r"[0-9a-f-]{20,}", seg, re.I):
+            continue
+        t = re.sub(r"^\d+[-_]", "", seg).replace("-", " ").replace("_", " ").strip()
+        if t and not t.isdigit():
+            return t.title()
+    return None
+
 def extension_title(cfg=None):
     st = EXT["state"]
     alive = bool(st) and time.time() - EXT["at"] <= 20
@@ -101,11 +118,25 @@ def extension_title(cfg=None):
     cfg = cfg or CFG
     gen = re.compile(cfg["generic_title_regex"], re.I)
     cands = list(st.get("titles") or []) + [st.get("title", "")]
+    key = json.dumps(cands + [st.get("url")], ensure_ascii=False)
+    if key != LAST.get("title_cands"):
+        LAST["title_cands"] = key
+        log("titres candidats :", json.dumps(cands, ensure_ascii=False), "| url :", st.get("url"))
     for t in cands:
         if t and not gen.search(t):
             GOOD["title"] = t
             return t
-    return GOOD["title"] or ""     # titre générique : garder le dernier bon
+    slug = url_slug_title(st.get("url"))
+    if slug:
+        log("titre générique -> titre déduit de l'adresse :", slug)
+        GOOD["title"] = slug
+        return slug
+    if GOOD["title"]:
+        return GOOD["title"]       # garder le dernier bon titre
+    if st.get("playing") or st.get("current") is not None:
+        return "Lecture en cours"    # dernier recours : ne pas rester vide pendant une lecture
+    log("aucun titre exploitable (tous génériques)")
+    return ""
 
 POSTERS = {}
 
