@@ -16,6 +16,8 @@ DEFAULTS = {
     "idle_titles": ["", "Movix", "Accueil", "Home"],
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
     "name_override": True,                # titre dans l'en-tête « Regarde … » (champ name)
+    "generic_title_regex": "streaming gratuit|films et s[ée]ries en streaming",
+    "generic_image_regex": "banner|logo|favicon|apple-touch|icon|og[-_]?image|default|placeholder",
     "large_image": "",                    # fallback asset key uploaded in the Discord app (optional)
     "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
     "extension_port": 47321,
@@ -59,6 +61,7 @@ def safari_tab_title(cfg):
 
 # ---- Safari extension feed (works with the Dock web app) --------------------
 LAST = {}
+CFG = {}
 EXT = {"state": None, "at": 0.0}
 
 def start_extension_server(port):
@@ -83,11 +86,27 @@ def start_extension_server(port):
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-def extension_title():
+GOOD = {"title": None}
+
+def extension_title(cfg=None):
     st = EXT["state"]
     if not st or time.time() - EXT["at"] > 20:
         return None
-    return st.get("title", "")
+    cfg = cfg or CFG
+    gen = re.compile(cfg["generic_title_regex"], re.I)
+    cands = list(st.get("titles") or []) + [st.get("title", "")]
+    for t in cands:
+        if t and not gen.search(t):
+            GOOD["title"] = t
+            return t
+    return GOOD["title"] or ""     # titre générique : garder le dernier bon
+
+def pick_image(st, cfg):
+    bad = re.compile(cfg["generic_image_regex"], re.I)
+    for u in (st.get("images") or []) + ([st["image"]] if st.get("image") else []):
+        if u.startswith("https://") and len(u) <= 256 and not bad.search(u):
+            return u
+    return None
 
 def get_title(cfg):
     src = cfg["source"]
@@ -194,7 +213,7 @@ class Discord:
 
 # ---- main -------------------------------------------------------------------
 def main():
-    cfg = load_config()
+    cfg = load_config(); CFG.update(cfg)
     if "--debug" in sys.argv:
         t = get_title(cfg)
         print("title:", repr(t), "->", parse(t, cfg) if t != "__CLOSED__" else "app fermée")
@@ -218,7 +237,7 @@ def main():
                 st = EXT["state"] if extension_title() is not None else None
                 state = parsed[1]
                 if st and state is None:
-                    extra = " ".join(filter(None, [st.get("url"), st.get("h1"),
+                    extra = " ".join(filter(None, [st.get("url")] + list(st.get("titles") or []) + [
                                      (st.get("media") or {}).get("title"), (st.get("media") or {}).get("album")]))
                     m = (re.search(r"\bS(\d{1,2})\s*[ .:_-]?\s*E(\d{1,3})\b", extra, re.I) or
                          re.search(r"(?:saison|season|s)[/ =_-]*(\d+)[/ &_-]*(?:[ée]pisode|episode|ep|e)[/ =_-]*(\d+)", extra, re.I))
@@ -232,11 +251,11 @@ def main():
                             ts["end"] = ts["start"] + st["duration"]
                     else:
                         ts, state = None, ((state + " · ") if state else "") + "⏸ en pause"
-                raw_img = (st or {}).get("image")
-                img = raw_img if (raw_img and raw_img.startswith("https://") and len(raw_img) <= 256) else None
-                if raw_img != LAST.get("img"):
-                    LAST["img"] = raw_img
-                    log("image reçue de l'extension :", raw_img, "->", "utilisée" if img else "ignorée (absente, non-https ou >256 car.)")
+                img = pick_image(st, cfg) if st else None
+                cand = json.dumps({"titles": (st or {}).get("titles"), "images": (st or {}).get("images"), "url": (st or {}).get("url")}, ensure_ascii=False)
+                if cand != LAST.get("cand"):
+                    LAST["cand"] = cand
+                    log("candidats reçus de l'extension :", cand, "-> image choisie :", img)
                 assets = {"large_text": parsed[0][:128]}
                 if img or cfg["large_image"]:
                     assets["large_image"] = img or cfg["large_image"]

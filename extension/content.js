@@ -1,23 +1,34 @@
 // Lit le titre de la page et l'état du lecteur vidéo, toutes les 5 s.
 const api = typeof browser !== "undefined" ? browser : chrome;
-function image() {
+function abs(u) { try { return u ? new URL(u, location.href).href : null; } catch (e) { return null; } }
+// Toutes les images candidates, de la plus spécifique à la plus générique.
+function images() {
+  const out = [];
   const ms = navigator.mediaSession && navigator.mediaSession.metadata;
-  const art = ms && ms.artwork && ms.artwork.length ? ms.artwork[ms.artwork.length - 1].src : null;
-  const og = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
-  const icon = document.querySelector('link[rel="apple-touch-icon"], link[rel~="icon"]');
-  const pick = art || (og && og.content) || (icon && icon.href) || null;
-  try { return pick ? new URL(pick, location.href).href : null; } catch (e) { return null; }
+  if (ms && ms.artwork) [...ms.artwork].reverse().forEach(a => out.push(abs(a.src)));
+  document.querySelectorAll("video[poster]").forEach(v => out.push(abs(v.poster)));
+  const imgs = [...document.querySelectorAll("img")].map(i => ({ src: abs(i.currentSrc || i.src), area: (i.naturalWidth || 0) * (i.naturalHeight || 0) }))
+    .filter(i => i.src && /image\.tmdb\.org|\/t\/p\//.test(i.src));
+  imgs.sort((a, b) => b.area - a.area).forEach(i => out.push(i.src));
+  document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]').forEach(m => out.push(abs(m.content)));
+  document.querySelectorAll('link[rel="apple-touch-icon"], link[rel~="icon"]').forEach(l => out.push(abs(l.href)));
+  return [...new Set(out.filter(Boolean))].slice(0, 12);
 }
-function snapshot() {
+function titles() {
   const ms = navigator.mediaSession && navigator.mediaSession.metadata;
   const h1 = document.querySelector("h1");
+  const og = document.querySelector('meta[property="og:title"]');
+  return [ms && ms.title, h1 && h1.textContent.trim(), og && og.content, document.title].filter(Boolean).map(t => t.slice(0, 200));
+}
+function snapshot() {
   const v = [...document.querySelectorAll("video")].find(x => x.readyState > 0) || null;
+  const ms = navigator.mediaSession && navigator.mediaSession.metadata;
   return {
     title: document.title,
+    titles: titles(),
     url: location.href,
-    image: image(),
+    images: images(),
     media: ms ? { title: ms.title, artist: ms.artist, album: ms.album } : null,
-    h1: h1 ? h1.textContent.trim().slice(0, 200) : null,
     playing: !!v && !v.paused && !v.ended,
     current: v ? Math.floor(v.currentTime) : null,
     duration: v && isFinite(v.duration) ? Math.floor(v.duration) : null,
