@@ -15,7 +15,7 @@ DEFAULTS = {
     "title_strip": [r"\s*[-|–—•·]\s*Movix.*$", r"^Movix\s*[-|–—•·]\s*"],
     "idle_titles": ["", "Movix", "Accueil", "Home"],
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
-    "large_image": "movix",               # asset key uploaded in the Discord app
+    "large_image": "",                    # fallback asset key uploaded in the Discord app (optional)
     "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
     "extension_port": 47321,
     "safari_host": "movix.ninja",
@@ -209,6 +209,13 @@ def main():
             else:
                 st = EXT["state"] if extension_title() is not None else None
                 state = parsed[1]
+                if st and state == "Sur Movix":
+                    extra = " ".join(filter(None, [st.get("url"), st.get("h1"),
+                                     (st.get("media") or {}).get("title"), (st.get("media") or {}).get("album")]))
+                    m = (re.search(r"\bS(\d{1,2})\s*[ .:_-]?\s*E(\d{1,3})\b", extra, re.I) or
+                         re.search(r"(?:saison|season|s)[/ =_-]*(\d+)[/ &_-]*(?:[ée]pisode|episode|ep|e)[/ =_-]*(\d+)", extra, re.I))
+                    if m:
+                        state = f"Saison {int(m.group(1))} · Épisode {int(m.group(2))}"
                 ts = {"start": started}
                 if st and st.get("current") is not None:
                     if st.get("playing"):
@@ -217,8 +224,11 @@ def main():
                             ts["end"] = ts["start"] + st["duration"]
                     else:
                         ts, state = None, state + " · ⏸ en pause"
-                act = {"details": parsed[0], "state": state,
-                       "assets": {"large_image": cfg["large_image"], "large_text": "Movix"}}
+                img = (st or {}).get("image") if (st and str(st.get("image", "")).startswith("https://")) else None
+                assets = {"large_text": parsed[0][:128]}
+                if img or cfg["large_image"]:
+                    assets["large_image"] = img or cfg["large_image"]
+                act = {"type": 3, "details": parsed[0], "state": state, "assets": assets}
                 if ts:
                     act["timestamps"] = ts
                 dc.set(act)
