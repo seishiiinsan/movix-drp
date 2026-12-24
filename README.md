@@ -8,3 +8,6 @@ Rich Presence Discord pour l'app web Movix (Safari, ajoutée au Dock) sur macOS.
 4. Relance : `launchctl kickstart -k gui/$(id -u)/com.movix.drp`
 
 `python3 movix_drp.py --debug` affiche le titre de fenêtre lu et ce qui serait envoyé. Si le format des titres Movix diffère, ajuste `title_strip` / `idle_titles` dans la config.
+
+## Sans permission Accessibilité
+Si Réglages Système ne te laisse pas autoriser l'Accessibilité, ouvre Movix dans un onglet **Safari** normal : avec `"source": "auto"` (défaut) ou `"safari"`, l'agent lit le titre de l'onglet via AppleScript (macOS demande simplement « Autoriser à contrôler Safari » la première fois, rien dans Accessibilité).

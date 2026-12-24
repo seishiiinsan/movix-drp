@@ -15,7 +15,8 @@ DEFAULTS = {
     "idle_titles": ["", "Movix", "Accueil", "Home"],
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
     "large_image": "movix",               # asset key uploaded in the Discord app
-    "show_when_closed": False,
+    "source": "auto",                     # auto | webapp (needs Accessibility) | safari (no Accessibility)
+    "safari_url_contains": "movix",
 }
 
 def load_config():
@@ -26,6 +27,37 @@ def load_config():
     return cfg
 
 # ---- window title -----------------------------------------------------------
+def safari_tab_title(cfg):
+    """Title of a Safari tab on Movix. Only needs the Automation prompt (auto-shown), no Accessibility."""
+    key = cfg["safari_url_contains"].replace('"', "")
+    script = (
+        'if application "Safari" is not running then return "__CLOSED__"\n'
+        'tell application "Safari"\n'
+        '  repeat with w in windows\n'
+        '    repeat with t in tabs of w\n'
+        f'      if (URL of t) contains "{key}" then return name of t\n'
+        '    end repeat\n'
+        '  end repeat\n'
+        'end tell\n'
+        'return "__CLOSED__"')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip())
+    return r.stdout.strip()
+
+def get_title(cfg):
+    src = cfg["source"]
+    if src in ("auto", "webapp"):
+        try:
+            t = window_title(cfg["app_process_name"])
+            if t != "__CLOSED__" or src == "webapp":
+                return t
+        except Exception as e:
+            if src == "webapp":
+                raise
+            print("webapp indisponible (", e, ") -> essai Safari", file=sys.stderr)
+    return safari_tab_title(cfg)
+
 def window_title(proc):
     script = (
         'tell application "System Events"\n'
@@ -111,7 +143,7 @@ class Discord:
 def main():
     cfg = load_config()
     if "--debug" in sys.argv:
-        t = window_title(cfg["app_process_name"])
+        t = get_title(cfg)
         print("title:", repr(t), "->", parse(t, cfg) if t != "__CLOSED__" else "app fermée")
         return
     if not cfg["client_id"]:
@@ -119,7 +151,7 @@ def main():
     dc, last, started = Discord(cfg["client_id"]), None, None
     while True:
         try:
-            title = window_title(cfg["app_process_name"])
+            title = get_title(cfg)
             parsed = None if title == "__CLOSED__" else parse(title, cfg)
             if parsed != last:
                 last, started = parsed, int(time.time())
