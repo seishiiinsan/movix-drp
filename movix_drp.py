@@ -4,6 +4,7 @@
 Reads the window title of the Movix Safari web app (via System Events)
 and mirrors it to Discord over the local IPC socket.
 """
+from urllib.parse import urlparse
 import json, os, re, socket, struct, subprocess, sys, time, uuid, glob
 
 CONFIG_PATH = os.path.expanduser("~/.config/movix-drp/config.json")
@@ -16,7 +17,7 @@ DEFAULTS = {
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
     "large_image": "movix",               # asset key uploaded in the Discord app
     "source": "auto",                     # auto | webapp (needs Accessibility) | safari (no Accessibility)
-    "safari_url_contains": "movix",
+    "safari_host": "movix.ninja",
 }
 
 def load_config():
@@ -28,22 +29,28 @@ def load_config():
 
 # ---- window title -----------------------------------------------------------
 def safari_tab_title(cfg):
-    """Title of a Safari tab on Movix. Only needs the Automation prompt (auto-shown), no Accessibility."""
-    key = cfg["safari_url_contains"].replace('"', "")
+    """Title of a Safari tab whose host is Movix. Needs only the Automation prompt, no Accessibility."""
     script = (
         'if application "Safari" is not running then return "__CLOSED__"\n'
+        'set out to ""\n'
         'tell application "Safari"\n'
         '  repeat with w in windows\n'
         '    repeat with t in tabs of w\n'
-        f'      if (URL of t) contains "{key}" then return name of t\n'
+        '      set out to out & (URL of t) & "\\t" & (name of t) & "\\n"\n'
         '    end repeat\n'
         '  end repeat\n'
         'end tell\n'
-        'return "__CLOSED__"')
+        'return out')
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=10)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip())
-    return r.stdout.strip()
+    host = cfg["safari_host"].lower()
+    for line in r.stdout.splitlines():
+        url, _, name = line.partition("\t")
+        h = urlparse(url).hostname or ""
+        if h == host or h.endswith("." + host):
+            return name.strip()
+    return "__CLOSED__"
 
 def get_title(cfg):
     src = cfg["source"]
