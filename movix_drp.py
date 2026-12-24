@@ -16,7 +16,8 @@ DEFAULTS = {
     "idle_titles": ["", "Movix", "Accueil", "Home"],
     "watching_prefix": r"^(Regarder|Watch(ing)?)\s+",
     "large_image": "movix",               # asset key uploaded in the Discord app
-    "source": "auto",                     # auto | webapp (needs Accessibility) | safari (no Accessibility)
+    "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
+    "extension_port": 47321,
     "safari_host": "movix.ninja",
 }
 
@@ -52,8 +53,45 @@ def safari_tab_title(cfg):
             return name.strip()
     return "__CLOSED__"
 
+# ---- Safari extension feed (works with the Dock web app) --------------------
+EXT = {"state": None, "at": 0.0}
+
+def start_extension_server(port):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                EXT["state"], EXT["at"] = json.loads(self.rfile.read(n)), time.time()
+                self.send_response(204)
+            except Exception:
+                self.send_response(400)
+            self.send_header("Access-Control-Allow-Origin", "*"); self.end_headers()
+        def do_OPTIONS(self):
+            self.send_response(204)
+            for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"),
+                         ("Access-Control-Allow-Methods", "POST")):
+                self.send_header(k, v)
+            self.end_headers()
+        def log_message(self, *a): pass
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+def extension_title():
+    st = EXT["state"]
+    if not st or time.time() - EXT["at"] > 20:
+        return None
+    return st.get("title", "")
+
 def get_title(cfg):
     src = cfg["source"]
+    if src in ("auto", "extension"):
+        t = extension_title()
+        if t is not None:
+            return t
+        if src == "extension":
+            return "__CLOSED__"
     if src in ("auto", "webapp"):
         try:
             t = window_title(cfg["app_process_name"])
@@ -155,6 +193,8 @@ def main():
         return
     if not cfg["client_id"]:
         sys.exit(f"client_id manquant dans {CONFIG_PATH}")
+    if cfg["source"] in ("auto", "extension"):
+        start_extension_server(cfg["extension_port"])
     dc, last, started = Discord(cfg["client_id"]), None, None
     while True:
         try:
@@ -167,9 +207,20 @@ def main():
             if parsed is None:
                 dc.set(None)
             else:
-                act = {"details": parsed[0], "state": parsed[1],
-                       "timestamps": {"start": started},
+                st = EXT["state"] if extension_title() is not None else None
+                state = parsed[1]
+                ts = {"start": started}
+                if st and st.get("current") is not None:
+                    if st.get("playing"):
+                        ts = {"start": int(time.time()) - st["current"]}
+                        if st.get("duration"):
+                            ts["end"] = ts["start"] + st["duration"]
+                    else:
+                        ts, state = None, state + " · ⏸ en pause"
+                act = {"details": parsed[0], "state": state,
                        "assets": {"large_image": cfg["large_image"], "large_text": "Movix"}}
+                if ts:
+                    act["timestamps"] = ts
                 dc.set(act)
         except (ConnectionError, BrokenPipeError, OSError):
             dc.close()

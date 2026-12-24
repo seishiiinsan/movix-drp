@@ -11,3 +11,12 @@ Rich Presence Discord pour l'app web Movix (Safari, ajoutée au Dock) sur macOS.
 
 ## Sans permission Accessibilité
 Si Réglages Système ne te laisse pas autoriser l'Accessibilité, ouvre Movix dans un onglet **Safari** normal : avec `"source": "auto"` (défaut) ou `"safari"`, l'agent lit le titre de l'onglet via AppleScript (macOS demande simplement « Autoriser à contrôler Safari » la première fois, rien dans Accessibilité).
+
+## Pour l'app du Dock : extension Safari (recommandé)
+Safari autorise les extensions dans les apps web du Dock, et l'extension lit le titre + l'état de lecture (lecture/pause, position) directement dans la page, sans Accessibilité.
+1. Installe Xcode (lance-le une fois), puis : `xcode-select -s /Applications/Xcode.app`
+2. `cd extension && xcrun safari-web-extension-converter . --app-name MovixDRP --macos-only --no-open --project-location ../build`
+3. Ouvre `build/MovixDRP/MovixDRP.xcodeproj`, choisis ton compte dans *Signing & Capabilities* (Personal Team) pour les deux cibles, puis ▶ Run.
+4. Safari > Réglages > Extensions : active **Movix DRP** et autorise movix.ninja. Dans l'app Movix du Dock : menu de l'app > Réglages > Extensions : active-la aussi.
+(Extension non signée : Safari > Développement > *Autoriser les extensions non signées* si Safari la refuse.)
+L'agent écoute sur `127.0.0.1:47321`.
