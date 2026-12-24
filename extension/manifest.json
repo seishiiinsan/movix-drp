@@ -4,11 +4,25 @@
   "version": "1.0",
   "description": "Envoie le titre et l'état de lecture de Movix à l'agent Discord local.",
   "permissions": [],
-  "host_permissions": ["*://*.movix.ninja/*", "*://movix.ninja/*", "http://127.0.0.1/*"],
-  "background": { "scripts": ["background.js"], "persistent": false },
-  "content_scripts": [{
-    "matches": ["*://*.movix.ninja/*", "*://movix.ninja/*"],
-    "js": ["content.js"],
-    "run_at": "document_idle"
-  }]
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "all_frames": true,
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

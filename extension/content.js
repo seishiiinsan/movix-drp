@@ -24,6 +24,7 @@ function snapshot() {
   const v = [...document.querySelectorAll("video")].find(x => x.readyState > 0) || null;
   const ms = navigator.mediaSession && navigator.mediaSession.metadata;
   return {
+    hasVideo: !!v,
     title: document.title,
     titles: titles(),
     url: location.href,
@@ -34,7 +35,12 @@ function snapshot() {
     duration: v && isFinite(v.duration) ? Math.floor(v.duration) : null,
   };
 }
-function send() { try { api.runtime.sendMessage({ type: "state", state: snapshot() }); } catch (e) {} }
+function relevant() {
+  if (window === window.top) return /(^|\.)movix\.ninja$/.test(location.hostname);
+  return !!document.querySelector("video");   // iframe du lecteur
+}
+function send() {
+  if (!relevant()) return; try { api.runtime.sendMessage({ type: "state", state: snapshot() }); } catch (e) {} }
 send();
 setInterval(send, 5000);
 document.addEventListener("visibilitychange", send);

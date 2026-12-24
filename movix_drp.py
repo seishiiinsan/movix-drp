@@ -18,6 +18,7 @@ DEFAULTS = {
     "name_override": True,                # titre dans l'en-tête « Regarde … » (champ name)
     "generic_title_regex": "streaming gratuit|films et s[ée]ries en streaming",
     "generic_image_regex": "banner|logo|favicon|apple-touch|icon|og[-_]?image|default|placeholder",
+    "poster_lookup": True,                # cherche l'affiche par titre (iTunes Search, sans clé) si la page n'en fournit pas
     "large_image": "",                    # fallback asset key uploaded in the Discord app (optional)
     "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
     "extension_port": 47321,
@@ -101,6 +102,33 @@ def extension_title(cfg=None):
             return t
     return GOOD["title"] or ""     # titre générique : garder le dernier bon
 
+POSTERS = {}
+
+def lookup_poster(title, cfg):
+    """Affiche film/série par titre via l'API iTunes Search (publique). Seul le titre est envoyé."""
+    if not cfg["poster_lookup"] or not title:
+        return None
+    name = re.sub(r"\s*\((\d{4})\)\s*$", "", title).strip()
+    if name in POSTERS:
+        return POSTERS[name]
+    url = None
+    try:
+        import urllib.request, urllib.parse
+        for media, entity in (("movie", "movie"), ("tvShow", "tvSeason")):
+            q = urllib.parse.urlencode({"term": name, "media": media, "entity": entity, "country": "fr", "limit": 5})
+            with urllib.request.urlopen("https://itunes.apple.com/search?" + q, timeout=6) as r:
+                res = json.load(r).get("results", [])
+            for it in res:
+                nm = (it.get("trackName") or it.get("collectionName") or "").lower()
+                if name.lower() in nm and it.get("artworkUrl100"):
+                    url = re.sub(r"/\d+x\d+bb", "/600x600bb", it["artworkUrl100"]); break
+            if url: break
+    except Exception as e:
+        log("recherche d'affiche échouée :", e)
+    POSTERS[name] = url
+    log("affiche trouvée par titre :", name, "->", url)
+    return url
+
 def pick_image(st, cfg):
     bad = re.compile(cfg["generic_image_regex"], re.I)
     for u in (st.get("images") or []) + ([st["image"]] if st.get("image") else []):
@@ -124,7 +152,9 @@ def get_title(cfg):
         except Exception as e:
             if src == "webapp":
                 raise
-            print("webapp indisponible (", e, ") -> essai Safari", file=sys.stderr)
+            if not LAST.get("webapp_err"):
+                LAST["webapp_err"] = True
+                log("app du Dock illisible sans Accessibilité (", str(e)[:80], ") -> lecture via extension/Safari")
     return safari_tab_title(cfg)
 
 def window_title(proc):
@@ -251,7 +281,7 @@ def main():
                             ts["end"] = ts["start"] + st["duration"]
                     else:
                         ts, state = None, ((state + " · ") if state else "") + "⏸ en pause"
-                img = pick_image(st, cfg) if st else None
+                img = (pick_image(st, cfg) if st else None) or lookup_poster(parsed[0], cfg)
                 cand = json.dumps({"titles": (st or {}).get("titles"), "images": (st or {}).get("images"), "url": (st or {}).get("url")}, ensure_ascii=False)
                 if cand != LAST.get("cand"):
                     LAST["cand"] = cand
