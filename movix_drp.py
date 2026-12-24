@@ -8,7 +8,7 @@ import json, os, re, socket, struct, subprocess, sys, time, uuid, glob
 
 CONFIG_PATH = os.path.expanduser("~/.config/movix-drp/config.json")
 DEFAULTS = {
-    "client_id": "",                      # Discord Application ID (required)
+    "client_id": "1585617184820957287",  # Discord Application ID
     "app_process_name": "Movix",          # process name of the dock web app
     "poll_seconds": 5,
     "title_strip": [r"\s*[-|–—•·]\s*Movix.*$", r"^Movix\s*[-|–—•·]\s*"],

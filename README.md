@@ -3,7 +3,7 @@ Rich Presence Discord pour l'app web Movix (Safari, ajoutée au Dock) sur macOS.
 
 ## Installation
 1. Sur https://discord.com/developers/applications crée une application nommée **Movix** (c'est le nom affiché sur Discord) ; copie son *Application ID*. Optionnel : dans *Rich Presence > Art Assets*, ajoute une image nommée `movix`.
-2. `./install.sh`, puis mets l'ID dans `~/.config/movix-drp/config.json` (`{"client_id": "..."}`).
+2. `./install.sh` (l'Application ID est déjà par défaut ; surcharge-le via `~/.config/movix-drp/config.json` si besoin).
 3. Autorise `python3` (ou Terminal) dans Réglages Système > Confidentialité > Accessibilité (lecture du titre de fenêtre).
 4. Relance : `launchctl kickstart -k gui/$(id -u)/com.movix.drp`
 
