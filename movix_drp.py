@@ -18,6 +18,7 @@ DEFAULTS = {
     "name_override": True,                # titre dans l'en-tête « Regarde … » (champ name)
     "generic_title_regex": "streaming gratuit|films et s[ée]ries en streaming",
     "generic_image_regex": "banner|logo|favicon|apple-touch|icon|og[-_]?image|default|placeholder",
+    "tmdb_api_key": "",                   # clé gratuite TMDB (v3, ou jeton v4 « eyJ… ») : titre FR + affiche exacts via l'id dans l'adresse
     "poster_lookup": True,                # cherche l'affiche par titre (iTunes Search, sans clé) si la page n'en fournit pas
     "large_image": "",                    # fallback asset key uploaded in the Discord app (optional)
     "source": "auto",                     # auto | extension | webapp (needs Accessibility) | safari (no Accessibility)
@@ -61,7 +62,7 @@ def safari_tab_title(cfg):
     return "__CLOSED__"
 
 # ---- Safari extension feed (works with the Dock web app) --------------------
-VERSION = "1.4"
+VERSION = "1.5"
 LAST = {}
 CFG = {}
 EXT = {"state": None, "at": 0.0}
@@ -107,6 +108,43 @@ def url_slug_title(url):
             return t.title()
     return None
 
+TMDB = {}
+
+def tmdb_info(url, cfg):
+    """(titre, affiche) depuis l'id TMDB présent dans l'adresse /watch/<type>/<id>/... Envoie à TMDB : l'id + la clé."""
+    key = cfg.get("tmdb_api_key")
+    m = re.search(r"/(?:watch/)?(tv|anime|serie|series|movie|movies|film|films)/(\d+)", url or "")
+    if not key or not m:
+        return None
+    kind = "movie" if m.group(1) in ("movie", "movies", "film", "films") else "tv"
+    ck = (kind, m.group(2))
+    hit = TMDB.get(ck)
+    if hit and (hit[0] or time.time() - hit[1] < 300):
+        return hit[0]
+    info = None
+    try:
+        import urllib.request
+        req_url = f"https://api.themoviedb.org/3/{kind}/{m.group(2)}?language=fr-FR"
+        headers = {}
+        if key.startswith("eyJ"):
+            headers["Authorization"] = "Bearer " + key
+        else:
+            req_url += "&api_key=" + key
+        with urllib.request.urlopen(urllib.request.Request(req_url, headers=headers), timeout=6) as r:
+            d = json.load(r)
+        title = d.get("name") or d.get("title")
+        date = d.get("first_air_date") or d.get("release_date") or ""
+        if title:
+            if date[:4]:
+                title += f" ({date[:4]})"
+            pp = d.get("poster_path")
+            info = (title, f"https://image.tmdb.org/t/p/w500{pp}" if pp else None)
+        log("TMDB", kind, m.group(2), "->", info)
+    except Exception as e:
+        log("TMDB échec :", e)
+    TMDB[ck] = (info, time.time())
+    return info
+
 def extension_title(cfg=None):
     st = EXT["state"]
     alive = bool(st) and time.time() - EXT["at"] <= 20
@@ -116,6 +154,10 @@ def extension_title(cfg=None):
     if not alive:
         return None
     cfg = cfg or CFG
+    ti = tmdb_info(st.get("url"), cfg)
+    if ti:
+        GOOD["title"] = ti[0]
+        return ti[0]
     gen = re.compile(cfg["generic_title_regex"], re.I)
     cands = list(st.get("titles") or []) + [st.get("title", "")]
     key = json.dumps(cands + [st.get("url")], ensure_ascii=False)
@@ -318,7 +360,8 @@ def main():
                             ts["end"] = ts["start"] + st["duration"]
                     else:
                         ts, state = None, ((state + " · ") if state else "") + "⏸ en pause"
-                img = (pick_image(st, cfg) if st else None) or lookup_poster(parsed[0], cfg)
+                ti = tmdb_info(st.get("url"), cfg) if st else None
+                img = (ti[1] if ti else None) or (pick_image(st, cfg) if st else None) or lookup_poster(parsed[0], cfg)
                 cand = json.dumps({"titles": (st or {}).get("titles"), "images": (st or {}).get("images"), "url": (st or {}).get("url")}, ensure_ascii=False)
                 if cand != LAST.get("cand"):
                     LAST["cand"] = cand

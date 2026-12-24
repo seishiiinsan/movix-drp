@@ -20,3 +20,7 @@ Safari autorise les extensions dans les apps web du Dock, et l'extension lit le 
 4. Safari > Réglages > Extensions : active **Movix DRP** et autorise movix.ninja. Dans l'app Movix du Dock : menu de l'app > Réglages > Extensions : active-la aussi.
 (Extension non signée : Safari > Développement > *Autoriser les extensions non signées* si Safari la refuse.)
 L'agent écoute sur `127.0.0.1:47321`.
+
+## Titre et affiche exacts (TMDB, optionnel mais recommandé)
+Les adresses Movix contiennent l'id TMDB (`/watch/anime/220542/season/1/episode/14`). Avec une clé API gratuite (themoviedb.org > Réglages > API), l'agent récupère le titre français et l'affiche exacts :
+`~/.config/movix-drp/config.json` → `{"tmdb_api_key": "TA_CLE"}`. Seuls l'id et la clé sont envoyés à TMDB ; le résultat est mis en cache.
