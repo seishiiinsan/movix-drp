@@ -130,7 +130,7 @@ def parse(title, cfg):
     if m:
         name = (t[:m.start()] + t[m.end():]).strip(" -–—:|")
         return (name or t)[:128], f"Saison {int(m.group(1))} · Épisode {int(m.group(2))}"
-    return t[:128], "Sur Movix"
+    return t[:128], None
 
 # ---- Discord IPC ------------------------------------------------------------
 class Discord:
@@ -209,7 +209,7 @@ def main():
             else:
                 st = EXT["state"] if extension_title() is not None else None
                 state = parsed[1]
-                if st and state == "Sur Movix":
+                if st and state is None:
                     extra = " ".join(filter(None, [st.get("url"), st.get("h1"),
                                      (st.get("media") or {}).get("title"), (st.get("media") or {}).get("album")]))
                     m = (re.search(r"\bS(\d{1,2})\s*[ .:_-]?\s*E(\d{1,3})\b", extra, re.I) or
@@ -223,12 +223,15 @@ def main():
                         if st.get("duration"):
                             ts["end"] = ts["start"] + st["duration"]
                     else:
-                        ts, state = None, state + " · ⏸ en pause"
+                        ts, state = None, ((state + " · ") if state else "") + "⏸ en pause"
                 img = (st or {}).get("image") if (st and str(st.get("image", "")).startswith("https://")) else None
                 assets = {"large_text": parsed[0][:128]}
                 if img or cfg["large_image"]:
                     assets["large_image"] = img or cfg["large_image"]
-                act = {"type": 3, "details": parsed[0], "state": state, "assets": assets}
+                act = {"type": 3, "details": parsed[0], "assets": assets,
+                       "status_display_type": 2}   # titre dans le statut court (liste de membres)
+                if state:
+                    act["state"] = state
                 if ts:
                     act["timestamps"] = ts
                 dc.set(act)
