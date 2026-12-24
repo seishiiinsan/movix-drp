@@ -4,6 +4,7 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 CFG="$HOME/.config/movix-drp"; mkdir -p "$CFG"
 [ -f "$CFG/config.json" ] || echo '{}' > "$CFG/config.json"
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 PLIST="$HOME/Library/LaunchAgents/com.movix.drp.plist"
 sed -e "s#__PYTHON__#$(command -v python3)#" -e "s#__SCRIPT__#$DIR/movix_drp.py#" \
     -e "s#__LOG__#$HOME/Library/Logs/movix-drp.log#" "$DIR/launchd/com.movix.drp.plist" > "$PLIST"
